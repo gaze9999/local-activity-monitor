@@ -49,6 +49,7 @@ struct ResponseSizes {
 }
 
 pub struct State {
+    pub usage_providers: Option<Vec<String>>,
     pub home_id: String,
     pub monitoring: PathBuf,
     pub codex: Arc<std::sync::atomic::AtomicBool>,
@@ -191,6 +192,15 @@ async fn dispatch(
             false,
             true,
         );
+    }
+    if request.method() == Method::POST && request.uri() == "/api/tool-usage/skill-log" && state.usage_providers.is_some() {
+        let Ok(batch) = json_body(request, 1_048_576).await else { return bad_body("Invalid local log batch"); };
+        let Ok(events) = crate::tool_usage::projection::native(&batch) else { return bad_body("Invalid local log batch"); };
+        let result = tokio::task::spawn_blocking(move || lam_history_store::tool_usage::write(
+            &state.monitoring, &events, lam_history_store::tool_usage::Source::NativeSkill, None, None)).await;
+        return if matches!(result, Ok(Ok(()))) {
+            reply(StatusCode::OK, "{}".into(), JSON, POLICY, false, false)
+        } else { reply(StatusCode::SERVICE_UNAVAILABLE, "Tool usage unavailable".into(), PLAIN, POLICY, false, false) };
     }
     if request.method() == Method::POST && request.uri() == "/api/refresh" {
         return refresh(request, &state).await;
@@ -2253,6 +2263,17 @@ fn route(state: &State, path: &str, query: &str, gzip: bool) -> Response<Body> {
 }
 
 fn route_captured(state: &State, path: &str, query: &str, gzip: bool, detail: Option<DetailSnapshot>) -> Response<Body> {
+    if path == "/api/tool-usage" {
+        if let (Some(providers), Some(home)) = (&state.usage_providers, state.monitoring.parent()) {
+            if query.is_empty() {
+                return match crate::tool_usage::report::summary(home, lam_history_store::tool_usage::now(), providers) {
+                    Ok(value) => reply(StatusCode::OK,value.to_string().into(),JSON,POLICY,gzip,false),
+                    Err(_) => reply(StatusCode::SERVICE_UNAVAILABLE,"Tool usage unavailable".into(),PLAIN,POLICY,false,false),
+                };
+            }
+        }
+        return reply(StatusCode::NOT_FOUND,"Tool usage unavailable".into(),PLAIN,POLICY,false,false);
+    }
     let (status, body, mime, policy) = match path {
         "/api/codex/sql" => {
             let params: Vec<_> = form_urlencoded::parse(query.as_bytes()).collect();
@@ -3811,9 +3832,10 @@ mod tests {
     fn fixture_state() -> (tempfile::TempDir, crate::sessions::Monitor, State) {
         let home = tempfile::tempdir().unwrap();
         let (monitor, snapshots) =
-            crate::sessions::Monitor::start(home.path(), false, None, 20).unwrap();
+            crate::sessions::Monitor::start(home.path(), false, None, 20, false).unwrap();
         let (cleanup_wake, _cleanup_signal) = std::sync::mpsc::sync_channel(1);
         let state = State {
+            usage_providers: None,
             home_id: "fixture".into(),
             monitoring: home.path().join("monitoring"),
             codex: monitor.codex_setting(),

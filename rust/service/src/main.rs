@@ -14,6 +14,7 @@ mod server;
 mod sessions;
 mod sse_write;
 mod system_fonts;
+mod tool_usage;
 
 use std::env;
 use std::error::Error;
@@ -32,7 +33,7 @@ use sha2::{Digest, Sha256};
 use tokio::net::TcpListener;
 use tokio::sync::mpsc;
 
-const USAGE: &str = "local-activity-monitor [--codex-home PATH] [--port PORT] [--max-files COUNT] [--codex] [--open] [--assets PATH] [--watch-stdin] [--prepare] [--enable-jev | --disable-jev] [--database PATH] [--configure-only]";
+const USAGE: &str = "local-activity-monitor [--codex-home PATH] [--port PORT] [--max-files COUNT] [--codex] [--tool-usage] [--import-tool-usage | --tool-usage-summary] [--owned-provider ID] [--open] [--assets PATH] [--watch-stdin] [--prepare] [--enable-jev | --disable-jev] [--database PATH] [--configure-only]";
 
 fn default_codex_home(
     configured: Option<std::ffi::OsString>,
@@ -91,6 +92,9 @@ fn protect_children() -> io::Result<()> {
 }
 
 struct Options {
+    tool_usage: bool,
+    usage_mode: Option<tool_usage::Mode>,
+    owned_providers: Vec<String>,
     home: PathBuf,
     port: u16,
     max_files: u32,
@@ -116,6 +120,9 @@ impl Options {
         mut args: I,
         mut home: Option<PathBuf>,
     ) -> Result<Option<Self>, String> {
+        let mut tool_usage = false;
+        let mut usage_mode = None;
+        let mut owned_providers = Vec::new();
         let mut port = 8787;
         let mut max_files = 20;
         let mut codex = false;
@@ -128,7 +135,7 @@ impl Options {
         let mut configure_only = false;
         while let Some(arg) = args.next() {
             let inline = arg.to_str().and_then(|text| text.split_once('=')).filter(|(name, _)| {
-                matches!(*name, "--codex-home" | "--port" | "--max-files" | "--assets" | "--database")
+                matches!(*name, "--codex-home" | "--port" | "--max-files" | "--assets" | "--database" | "--owned-provider")
             });
             let name = inline.map(|(name, _)| name).or_else(|| arg.to_str());
             let value = |args: &mut I| {
@@ -151,6 +158,16 @@ impl Options {
                         .and_then(history::query_number)
                         .filter(|value| (1..=5000).contains(value))
                         .ok_or_else(|| String::from("Invalid max-files"))?;
+                }
+                Some("--tool-usage") => tool_usage = true,
+                Some("--owned-provider") => owned_providers.push(value(&mut args)?.into_string().map_err(|_| "Invalid provider")?),
+                Some(mode @ ("--record-tool-event" | "--import-tool-usage" | "--tool-usage-summary")) => {
+                    if usage_mode.is_some() { return Err("Conflicting tool usage options".into()); }
+                    usage_mode = Some(match mode {
+                        "--record-tool-event" => tool_usage::Mode::Record,
+                        "--import-tool-usage" => tool_usage::Mode::Import,
+                        _ => tool_usage::Mode::Summary,
+                    });
                 }
                 Some("--codex") => codex = true,
                 Some("--open") => open = true,
@@ -181,6 +198,7 @@ impl Options {
             return Err("--prepare requires --watch-stdin".into());
         }
         Ok(Some(Self {
+            tool_usage, usage_mode, owned_providers,
             home,
             port,
             max_files,
@@ -620,6 +638,7 @@ async fn run(options: Options) -> Result<(), Box<dyn Error>> {
         options.codex,
         assets.as_ref().map(|assets| assets.revision.clone()),
         options.max_files,
+        options.tool_usage,
     )?;
     let font_output = monitor.fonts();
     let font_completion = monitor.device_completion();
@@ -695,6 +714,7 @@ async fn run(options: Options) -> Result<(), Box<dyn Error>> {
         platform_sources.push(source);
     }
     let state = Arc::new(server::State {
+        usage_providers: options.tool_usage.then_some(options.owned_providers),
         home_id,
         monitoring,
         codex: monitor.codex_setting(),
@@ -924,6 +944,14 @@ fn main() {
     if let Err(error) = protect_children() {
         eprintln!("{error}");
         std::process::exit(1);
+    }
+    if let Some(mode) = options.usage_mode {
+        let home = assets::expand_development_path(options.home).and_then(|path| resolve_home(&path));
+        if home.ok().is_none_or(|path| tool_usage::command(&path, mode, &options.owned_providers).is_err()) {
+            eprintln!("Local tool usage unavailable");
+            std::process::exit(1);
+        }
+        return;
     }
     let result = tokio::runtime::Builder::new_multi_thread()
         .enable_all()

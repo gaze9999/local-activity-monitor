@@ -30,6 +30,11 @@ pub fn parse_data_literal(source: &str) -> Option<Value> {
 }
 
 pub fn nested_invocations(source: &str) -> Nested<'_> {
+    nested_invocations_with_limit(source, INVOCATION_LIMIT)
+}
+
+/// The source byte budget still applies when a caller needs every reference in a record.
+pub fn nested_invocations_with_limit(source: &str, call_limit: usize) -> Nested<'_> {
     let mut end = source.len().min(crate::LINE_LIMIT);
     while !source.is_char_boundary(end) {
         end -= 1;
@@ -45,7 +50,7 @@ pub fn nested_invocations(source: &str) -> Nested<'_> {
         } else if matches!(remaining.as_bytes()[0], b'"' | b'\'' | b'`') {
             index += quoted_width(remaining);
         } else if let Some((tool, offset)) = tool_at(source, index) {
-            if calls.len() >= INVOCATION_LIMIT {
+            if calls.len() >= call_limit {
                 truncated = true;
                 break;
             }

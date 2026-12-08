@@ -12,12 +12,12 @@ pub use commands::{matching_command_parts, CommandMetadata};
 pub use database_path::database_path;
 pub use files::{file_operations, valid_file_operation};
 pub use invocations::{
-    invocation_expressions, nested_invocations, parse_data_literal, Invocation, Nested,
+    invocation_expressions, nested_invocations, nested_invocations_with_limit, parse_data_literal, Invocation, Nested,
     INVOCATION_LIMIT,
 };
 #[cfg(feature = "sqlite-python")]
 pub use python_literal::{parse_python_literal, python_module_docstring};
-pub use skills::{skill_read_paths, skill_reads, SkillRead};
+pub use skills::{skill_reference_paths, skill_read_paths, skill_reads, SkillRead};
 #[cfg(feature = "sqlite-python")]
 pub use sqlite::{project_diagnostic, recognized_sql, sqlite_details, SqlDiagnostic, SqlMetadata};
 

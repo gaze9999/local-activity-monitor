@@ -26,6 +26,15 @@ pub struct SkillRead {
 }
 
 pub fn skill_read_paths(tool: &str, args: Option<&Map<String, Value>>) -> Vec<SkillRead> {
+    observed_skill_paths(tool, args, false)
+}
+
+/// Keep the Python tool-usage ordinal even for a reference later rejected by the recorder.
+pub fn skill_reference_paths(tool: &str, args: Option<&Map<String, Value>>) -> Vec<SkillRead> {
+    observed_skill_paths(tool, args, true)
+}
+
+fn observed_skill_paths(tool: &str, args: Option<&Map<String, Value>>, reference: bool) -> Vec<SkillRead> {
     if !matches!(tool, "exec_command" | "functions.exec_command") {
         return Vec::new();
     }
@@ -54,7 +63,7 @@ pub fn skill_read_paths(tool: &str, args: Option<&Map<String, Value>>) -> Vec<Sk
                 .rsplit(['/', '\\'])
                 .find(|part| !part.is_empty() && *part != ".")
                 .unwrap_or("");
-            if (1..=160).contains(&name.chars().count())
+            if reference && !name.is_empty() || (1..=160).contains(&name.chars().count())
                 && !name
                     .chars()
                     .any(|ch| ch.is_control() || ch == '/' || ch == '\\')

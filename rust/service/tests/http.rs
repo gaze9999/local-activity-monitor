@@ -31,7 +31,12 @@ impl Service {
         assets: Option<&Path>,
         path: Option<&Path>,
     ) -> Self {
+        Self::start_with_options(home, codex, assets, path, &[])
+    }
+
+    fn start_with_options(home: &Path, codex: bool, assets: Option<&Path>, path: Option<&Path>, options: &[&str]) -> Self {
         let mut command = Command::new(BINARY);
+        command.args(options);
         command
             .args(["--port", "0", "--watch-stdin", "--codex-home"])
             .arg(home);
@@ -12724,4 +12729,34 @@ fn native_reenable_phase_costs_with_large_working_set() {
         assert_eq!(service.get("/api/snapshot?window=all").json()["codex"]["health"], "disabled");
     }
     service.stop();
+}
+
+#[test]
+fn tool_usage_dashboard_commits_before_resuming_cursor() {
+    let temp = tempdir().unwrap();
+    let home = temp.path().canonicalize().unwrap();
+    let thread = "00000000-0000-4000-8000-000000000001";
+    let day = home.join("sessions/2026/12/08");
+    fs::create_dir_all(&day).unwrap();
+    let path = day.join(format!("rollout-2026-12-08T00-00-00-{thread}.jsonl"));
+    let stamp = lam_history_store::tool_usage::iso(lam_history_store::tool_usage::now()).unwrap();
+    let metadata = json!({"timestamp":stamp,"type":"session_meta","payload":{"id":thread}});
+    let invalid = json!({"timestamp":stamp,"type":"session_meta","payload":{"id":"bogus"}});
+    let completion = json!({"timestamp":stamp,"type":"event_msg","payload":{"thread_id":thread,"type":"item_completed",
+        "item":{"type":"McpToolCall","id":"one","server":"probe","tool":"read","result":{"isError":true}}}});
+    fs::write(path,format!("{metadata}\n{invalid}\n{completion}\n")).unwrap();
+    for _ in 0..2 {
+        let mut service = Service::start_with_options(&home,true,None,None,&["--tool-usage"]);
+        let deadline = Instant::now() + Duration::from_secs(15);
+        loop {
+            let summary=service.get("/api/tool-usage").json();
+            if summary["retained_confirmed"] == 1 {
+                assert!(summary["rows"].as_array().unwrap().iter().any(|r|r["group"]=="total" && r["failure"]==1));
+                break;
+            }
+            assert!(Instant::now() < deadline,"{summary}");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        service.stop();
+    }
 }

@@ -115,3 +115,11 @@ Codex Core / App 診斷的錯誤內容由已觀察的紀錄 ID 或已確認檔�
 ## LAM 使用量 metadata
 
 `monitor.process_usage` 取自目前 LAM 程序, 記憶體為目前 RSS 與峰值, CPU 一個核心滿載為 100%, 保存大小只對已確認的 LAM 資料庫與記錄檔取 metadata, 不遞迴掃描來源目錄, 不含 Codex、瀏覽器或其他程序的用量
+
+## Codex 工具使用證據
+
+Rust 服務以 `--tool-usage` 開放工具頁面的七日摘要及 `GET /api/tool-usage`, 同時啟用 `--codex` 時會將新讀到的工作階段證據寫入歷史, `--import-tool-usage` 可回補最近七日, `--tool-usage-summary` 可單獨讀取摘要, 可重複傳入 `--owned-provider ID` 顯示已啟用的自有 Plugin 與 Skill
+
+選用的本機 hook 以 `--record-tool-event --codex-home HOME` 傳入一筆 JSON, 歷史沿用 `monitoring/lam-history.sqlite3` 及活動保留天數, 每筆證據保存 `time`、`tool`、`plugin`、`version`、`id`、`outcome`, hook 與原生完成事件以相同的呼叫雜湊識別碼合併, 具型別的結果可補上未知狀態
+
+工具參照、成功讀取 Skill 檔案、已確認呼叫與原生 Skill 啟用分別統計, 本機 `POST /api/tool-usage/skill-log` 只投影指定 OTLP scope 的 `codex.skill_invocation`, 專案任務統計依排程執行緒、專案與範本識別碼核對, 以雜湊關聯已確認呼叫, 摘要另列各來源最後觀察時間與最近一次回補區間及缺漏

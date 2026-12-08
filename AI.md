@@ -10,6 +10,7 @@ Local Activity Monitor owns local source projections, collection, HTTP endpoints
 | --- | --- | --- |
 | Data provenance, missing values or health | `docs/data-inventory.md`, `docs/architecture.md` | Matching collector / projection in `src/local_activity_monitor/`, source fixture tests, null / zero / false distinctions |
 | Session JSONL framing, JSON decoding and token counters | `docs/maintenance.md#rust-session-掃描器` | `rust/session-core/`, `rust/session-scan/`, `src/local_activity_monitor/session_scan.py`, `src/local_activity_monitor/session_checkpoint.py`, `tests/test_session_scan.py` |
+| Opt-in Codex tool usage, seven-day summary and Tools panel | `docs/data-inventory.md#codex-工具使用證據` | `rust/service/src/tool_usage/`, `rust/history-store/src/tool_usage.rs`, `frontend/app.js` |
 | Native SQLite history and checkpoints | `docs/maintenance.md#rust-歷史儲存模組` | `rust/history-store/`, `src/local_activity_monitor/history_store.py`, `tests/test_durable_history.py` |
 | SQLite history schema upgrade and legacy keys | `docs/maintenance.md#rust-歷史儲存模組` | `rust/history-store/src/migration.rs`, `rust/history-store/src/timestamp.rs`, `rust/history-store/tests/migration.rs` |
 | Legacy JSON history import and metadata projection | `docs/maintenance.md#rust-舊版-json-歷史匯入` | `rust/history-store/src/legacy.rs`, `rust/history-store/src/mcp.rs`, `rust/history-store/tests/legacy.rs` |

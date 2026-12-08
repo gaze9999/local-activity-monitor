@@ -754,7 +754,43 @@ function limitToolPreview(){
   cancelAnimationFrame(toolPreviewFrame);toolPreviewFrame=requestAnimationFrame(()=>{const root=$("nested-tools"),items=[...root.querySelectorAll(":scope>button")];if(!root.getBoundingClientRect().width)return;for(const item of items)item.hidden=false;const positions=items.map(item=>item.offsetTop),rows=[...new Set(positions)],last=rows[4];let extra=0;for(const [index,item]of items.entries())if(last!=null&&positions[index]>last){item.hidden=true;extra++;}let more=$("nested-tools-preview");if(!more){more=button("",()=>openDetail({kind:"nested-tools"}),"tool-preview-button");more.id="nested-tools-preview";root.after(more);}more.hidden=!extra;more.textContent=ui("查看全部工具")+" ("+fmt(items.length)+")";if(extra)bindHelp(more,ui("預覽顯示前 5 行, 開啟明細查看全部工具"));arrangeContentPanels();});
 }
 let toolPreviewWidth=0;new ResizeObserver(entries=>{const width=entries[0].contentRect.width;if(width!==toolPreviewWidth){toolPreviewWidth=width;limitToolPreview();}}).observe($("nested-tools"));
+async function loadUsageWeek(){
+  const panel=$("usage-week"), button=$("usage-reload"), freshness=$("usage-freshness");
+  if(!panel.open || button.disabled)return;
+  button.disabled=true;
+  try{
+    const response=await fetch("/api/tool-usage",{cache:"no-store"});
+    if(!response.ok)throw new Error();
+    const summary=await response.json(), states={unobserved:"尚無觀察紀錄",stale:"來源已過期",observed:"已觀察"};
+    freshness.textContent=when(summary.start)+" – "+when(summary.end)+" · "+Object.entries(summary.sources).map(([source,entry])=>
+      [source,ui(states[entry.state]),entry.latest?when(new Date(entry.latest).toISOString()):""].filter(Boolean).join(" ")).join(" · ");
+    const backfillLabels={missing:"找不到工作階段來源",partial:"部分紀錄未能回補",empty:"回補期間沒有紀錄",read:"回補完成"};
+    if(summary.backfill){
+      freshness.textContent+=" · "+ui(backfillLabels[summary.backfill.health])+" ("+when(summary.backfill.start)+" – "+when(summary.backfill.end)+")";
+      freshness.textContent+=" · "+ui("回補檔案數")+" "+fmt(summary.backfill.files)+" · "+ui("略過紀錄數")+" "+fmt(summary.backfill.skipped);
+    }else{freshness.textContent+=" · "+ui("尚未回補");}
+    const groups={total:"總計",plugin:"Plugin",skill:"技能",tool:"工具"};
+    replaceRows("usage-week-rows",...summary.rows.map(item=>{
+      const row=node("tr");
+      cell(row,ui(groups[item.group]));
+      cell(row,item.group==="total"?ui("總計"):[item.name||ui("歸屬未知"),item.plugin,item.owned?ui("自有 Plugin"):null].filter(Boolean).join(" · "));
+      for(const key of ["confirmed","success","failure","unknown","references","skill_reads","native_activations"])valueCell(row,item[key]);
+      return row;
+    }));
+    $("usage-workflows").textContent=summary.workflows.length?summary.workflows.map(item=>
+      [item.project,item.category,ui("符合任務數")+" "+fmt(item.opportunities),...Object.entries(item.tools).map(([tool,n])=>tool+" "+fmt(n))].join(" · ")).join(" / "):ui("尚無可核對的專案任務類別");
+  }catch{
+    freshness.textContent=ui("無法讀取七日摘要");
+    replaceRows("usage-week-rows");
+    $("usage-workflows").textContent="";
+  }finally{button.disabled=false;}
+}
+
 function renderTools(){
+  const usagePanel=$("usage-week");
+  usagePanel.hidden=!data.tool_usage_enabled;
+  usagePanel.ontoggle=loadUsageWeek;
+  $("usage-reload").onclick=loadUsageWeek;
   const c=data.codex,threads=c.threads||[],tools=c.tools||{},nested=c.nested_tools||{},m=data.mcp||{servers:[],events:[],categories:{}};
   const servers=m.servers.filter(s=>s.enabled),direct=servers.reduce((n,s)=>n+s.calls,0),errors=servers.reduce((n,s)=>n+s.errors,0),known=servers.reduce((n,s)=>n+s.known_status,0);
   $("tools-scope").textContent=fmt(Object.keys(tools).length)+ui(" 種工具 · ")+fmt(data.initial_sections?null:c.observed_tool_calls??0)+ui(" 次呼叫");

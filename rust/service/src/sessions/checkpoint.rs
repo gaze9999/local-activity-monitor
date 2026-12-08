@@ -168,6 +168,7 @@ pub struct Report {
 }
 
 pub struct Checkpoints {
+    pub tool_usage: Option<crate::tool_usage::Live>,
     directory: PathBuf,
     reader: Option<Store>,
     attempted: bool,
@@ -208,6 +209,7 @@ impl Checkpoints {
     pub fn new(directory: PathBuf, enabled: bool) -> Self {
         let health = if enabled { "missing" } else { "disabled" };
         Self {
+            tool_usage: None,
             directory,
             reader: None,
             attempted: false,

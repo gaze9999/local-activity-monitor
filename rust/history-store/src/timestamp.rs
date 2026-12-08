@@ -2,6 +2,11 @@ use chrono::{DateTime, Datelike, Duration, NaiveDate, SecondsFormat, Utc};
 
 /// Parse a legacy ISO timestamp with an explicit offset.
 pub fn parse_utc_stamp(value: &str) -> Option<DateTime<Utc>> {
+    parse_offset_stamp(value, false)
+}
+
+// The tool recorder uses the producer's full fractional UTC offset.
+pub(crate) fn parse_offset_stamp(value: &str, fractional_zero: bool) -> Option<DateTime<Utc>> {
     let (date, clock) = split_date(value)?;
     let split = clock.find(['Z', '+', '-'])?;
     let (time, offset) = clock.split_at(split);
@@ -13,7 +18,7 @@ pub fn parse_utc_stamp(value: &str) -> Option<DateTime<Utc>> {
             let (hours, minutes, seconds, micros) = clock_parts(&value[1..])?;
             let magnitude =
                 i64::from(hours * 3600 + minutes * 60 + seconds) * 1_000_000
-                    + if hours == 0 && minutes == 0 && seconds == 0 { 0 } else { i64::from(micros) };
+                    + if !fractional_zero && hours == 0 && minutes == 0 && seconds == 0 { 0 } else { i64::from(micros) };
             if magnitude >= 86_400_000_000 {
                 return None;
             }

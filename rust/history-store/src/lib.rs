@@ -17,6 +17,7 @@ mod migration;
 mod observations;
 mod skill_history;
 mod timestamp;
+pub mod tool_usage;
 
 pub use aggregate::{Aggregate, Bucket, CallCounts};
 pub use checkpoint::{CallHeader, Checkpoint, CheckpointBatch, Cursor, ExpectedCursor, SelectedCheckpointReader, StoredCall};

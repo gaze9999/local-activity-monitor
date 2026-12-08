@@ -350,7 +350,7 @@ fn configured(home: &Path, budget: &mut Budget) -> Vec<((String, String), Option
     }
     result
 }
-pub(super) fn scan(home: &Path) -> (Value, Value, Vec<PathBuf>) {
+pub(crate) fn scan(home: &Path) -> (Value, Value, Vec<PathBuf>) {
     let root = home.join("plugins/cache");
     let mut budget = Budget::default();
     budget.watch_dir(home);

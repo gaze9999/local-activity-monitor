@@ -1,0 +1,331 @@
+{
+  "end": 1767323045678,
+  "session": "00000000-0000-4000-8000-000000000001",
+  "hooks": [
+    {
+      "time": 1766718245677,
+      "tool": "mcp__probe__read",
+      "plugin": null,
+      "version": null,
+      "id": "a7e124059eab3a763aab5131bed32641dca5ad3d737059957cb929aae2e01480",
+      "outcome": "unknown"
+    },
+    {
+      "time": 1766718245678,
+      "tool": "mcp__probe__read",
+      "plugin": null,
+      "version": null,
+      "id": "a77d05dbaf44b68d8db1fd35bfdfe24b7ca13b68a863fe165ed4cb5d312f9072",
+      "outcome": "unknown"
+    },
+    {
+      "time": 1767323045668,
+      "tool": "mcp__probe__read",
+      "plugin": null,
+      "version": null,
+      "id": "935f6043f2e1ac66e44c395657f2436c42c92b2d9d3cfe434d1998158a92f82d",
+      "outcome": "unknown"
+    },
+    {
+      "time": 1767323045668,
+      "tool": "mcp__probe__read",
+      "plugin": null,
+      "version": null,
+      "id": "935f6043f2e1ac66e44c395657f2436c42c92b2d9d3cfe434d1998158a92f82d",
+      "outcome": "unknown"
+    },
+    {
+      "time": 1767323045679,
+      "tool": "mcp__probe__read",
+      "plugin": null,
+      "version": null,
+      "id": "0f4f9a05bb3679728a128ac05c6be544ba5142105a276e3abd5b3cca31baa52c",
+      "outcome": "unknown"
+    }
+  ],
+  "records": [
+    {
+      "timestamp": "2026-01-02T03:04:05.670Z",
+      "type": "event_msg",
+      "payload": {
+        "type": "item_completed",
+        "thread_id": "00000000-0000-4000-8000-000000000001",
+        "item": {
+          "type": "McpToolCall",
+          "id": "one",
+          "server": "probe",
+          "tool": "read",
+          "result": {
+            "isError": false,
+            "content": [
+              "PRIVATE"
+            ]
+          },
+          "pluginId": "probe@team",
+          "pluginVersion": "1.0"
+        }
+      }
+    },
+    {
+      "timestamp": "2026-01-02T03:04:05.678Z",
+      "type": "event_msg",
+      "payload": {
+        "type": "item_completed",
+        "thread_id": "00000000-0000-4000-8000-000000000001",
+        "item": {
+          "type": "McpToolCall",
+          "id": "two",
+          "server": "probe",
+          "tool": "read",
+          "result": {
+            "isError": true,
+            "content": [
+              "PRIVATE"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "timestamp": "2026-01-02T03:04:05.673Z",
+      "type": "response_item",
+      "payload": {
+        "type": "custom_tool_call",
+        "name": "exec",
+        "namespace": "functions",
+        "call_id": "outer",
+        "input": "if(false){await tools.mcp__probe__read({token:'PRIVATE'})}"
+      }
+    },
+    {
+      "timestamp": "2026-01-02T03:04:05.671Z",
+      "type": "response_item",
+      "payload": {
+        "type": "function_call",
+        "name": "exec_command",
+        "arguments": "{\"cmd\": \"cat /usage-fixture/plugins/cache/team/visual/1.2/skills/demo/SKILL.md\"}",
+        "call_id": "shell"
+      }
+    },
+    {
+      "timestamp": "2026-01-02T03:04:05.674Z",
+      "type": "event_msg",
+      "payload": {
+        "type": "item_completed",
+        "thread_id": "00000000-0000-4000-8000-000000000001",
+        "item": {
+          "type": "CommandExecution",
+          "id": "shell",
+          "command": [
+            "sh",
+            "-c",
+            "cat /usage-fixture/plugins/cache/team/visual/1.2/skills/demo/SKILL.md"
+          ],
+          "parsed_cmd": [
+            {
+              "type": "read",
+              "path": "/usage-fixture/plugins/cache/team/visual/1.2/skills/demo/SKILL.md"
+            }
+          ],
+          "exit_code": 0
+        }
+      }
+    }
+  ],
+  "native": {
+    "resourceLogs": [
+      {
+        "scopeLogs": [
+          {
+            "scope": {
+              "name": "codex_otel.log_only"
+            },
+            "logRecords": [
+              {
+                "observedTimeUnixNano": "01234",
+                "attributes": [
+                  {
+                    "key": "event.name",
+                    "value": {
+                      "stringValue": "codex.skill_invocation"
+                    }
+                  },
+                  {
+                    "key": "event.timestamp",
+                    "value": {
+                      "stringValue": "2026-01-02T03:04:05.675Z"
+                    }
+                  },
+                  {
+                    "key": "skill.name",
+                    "value": {
+                      "stringValue": "demo"
+                    }
+                  },
+                  {
+                    "key": "skill.plugin_id",
+                    "value": {
+                      "stringValue": "visual@team"
+                    }
+                  },
+                  {
+                    "key": "skill.invocation_type",
+                    "value": {
+                      "stringValue": "explicit"
+                    }
+                  },
+                  {
+                    "key": "conversation.id",
+                    "value": {
+                      "stringValue": "00000000-0000-4000-8000-000000000001"
+                    }
+                  },
+                  {
+                    "key": "turn.id",
+                    "value": {
+                      "stringValue": "turn"
+                    }
+                  },
+                  {
+                    "key": "ignored",
+                    "value": {
+                      "stringValue": "PRIVATE"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "start": "2025-12-26T03:04:05.678Z",
+    "end": "2026-01-02T03:04:05.678Z",
+    "sources": {
+      "hook": {
+        "latest": 1767323045679,
+        "state": "observed"
+      },
+      "session": {
+        "latest": 1767323045678,
+        "state": "observed"
+      },
+      "native_skill": {
+        "latest": 1767323045675,
+        "state": "observed"
+      }
+    },
+    "backfill": null,
+    "retained_confirmed": 4,
+    "opportunities": null,
+    "workflows": [],
+    "rows": [
+      {
+        "group": "plugin",
+        "name": null,
+        "plugin": null,
+        "owned": null,
+        "confirmed": 3,
+        "references": 1,
+        "skill_reads": null,
+        "native_activations": null,
+        "success": 1,
+        "failure": 1,
+        "unknown": 1
+      },
+      {
+        "group": "plugin",
+        "name": "probe@team",
+        "plugin": null,
+        "owned": true,
+        "confirmed": 1,
+        "references": null,
+        "skill_reads": null,
+        "native_activations": null,
+        "success": 1,
+        "failure": 0,
+        "unknown": 0
+      },
+      {
+        "group": "plugin",
+        "name": "visual@team",
+        "plugin": null,
+        "owned": true,
+        "confirmed": null,
+        "references": 1,
+        "skill_reads": 1,
+        "native_activations": 1,
+        "success": null,
+        "failure": null,
+        "unknown": null
+      },
+      {
+        "group": "skill",
+        "name": "demo",
+        "plugin": "visual@team",
+        "owned": true,
+        "confirmed": null,
+        "references": 1,
+        "skill_reads": 1,
+        "native_activations": 1,
+        "success": null,
+        "failure": null,
+        "unknown": null
+      },
+      {
+        "group": "tool",
+        "name": "Bash",
+        "plugin": null,
+        "owned": null,
+        "confirmed": 1,
+        "references": null,
+        "skill_reads": null,
+        "native_activations": null,
+        "success": 1,
+        "failure": 0,
+        "unknown": 0
+      },
+      {
+        "group": "tool",
+        "name": "mcp__probe__read",
+        "plugin": null,
+        "owned": null,
+        "confirmed": 2,
+        "references": 1,
+        "skill_reads": null,
+        "native_activations": null,
+        "success": 0,
+        "failure": 1,
+        "unknown": 1
+      },
+      {
+        "group": "tool",
+        "name": "mcp__probe__read",
+        "plugin": "probe@team",
+        "owned": true,
+        "confirmed": 1,
+        "references": null,
+        "skill_reads": null,
+        "native_activations": null,
+        "success": 1,
+        "failure": 0,
+        "unknown": 0
+      },
+      {
+        "group": "total",
+        "name": null,
+        "plugin": null,
+        "owned": null,
+        "confirmed": 4,
+        "references": 2,
+        "skill_reads": 1,
+        "native_activations": 1,
+        "success": 2,
+        "failure": 1,
+        "unknown": 1
+      }
+    ]
+  }
+}

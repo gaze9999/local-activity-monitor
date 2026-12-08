@@ -20,8 +20,9 @@ pub(crate) mod mcp_documents;
 mod metadata;
 mod model_api;
 pub(crate) mod platform;
-mod plugins;
+pub(crate) mod plugins;
 mod project;
+pub(crate) use project::uuid as session_uuid;
 pub(crate) mod projects;
 pub(crate) mod public_api;
 pub(crate) mod schedules;
@@ -427,9 +428,11 @@ impl Monitor {
         enabled: bool,
         frontend_revision: Option<String>,
         max_files: u32,
+        tool_usage: bool,
     ) -> io::Result<(Self, watch::Receiver<Snapshots>)> {
         let root = home.join("sessions");
         let mut collector = Collector::new(home.join("monitoring"), enabled, frontend_revision);
+        collector.checkpoints.tool_usage = tool_usage.then(crate::tool_usage::Live::default);
         collector
             .tracking
             .write()
@@ -1624,13 +1627,22 @@ impl Session {
             self.tool_errors_unanchored_saved = false;
         }
         let base = self.complete_offset();
+        let partial_len = self.partial.len();
+        let mut data = std::mem::take(&mut self.partial);
+        data.extend_from_slice(&raw);
+        let chunk = lam_session_core::forward(&data, self.discard, LINE_LIMIT);
+        if let Some(usage) = &mut checkpoints.tool_usage {
+            let home = root.parent().ok_or_else(|| io::Error::other("Invalid session root"))?;
+            if let Err(error) = usage.collect(home, &data, chunk.lines.clone(), self.projection.id.as_deref()) {
+                data.truncate(partial_len);
+                self.partial = data;
+                return Err(error);
+            }
+        }
         self.identity = Some(identity);
         self.modified = modified;
         self.size = size;
         self.offset += raw.len() as u64;
-        let mut data = std::mem::take(&mut self.partial);
-        data.extend_from_slice(&raw);
-        let chunk = lam_session_core::forward(&data, self.discard, LINE_LIMIT);
         self.partial = data[chunk.tail].to_vec();
         self.discard = chunk.discard;
         let mut lines = chunk.lines;
@@ -1698,7 +1710,7 @@ impl Session {
     }
 }
 
-fn redirected(metadata: &Metadata) -> bool {
+pub(crate) fn redirected(metadata: &Metadata) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
@@ -1722,7 +1734,7 @@ fn file_identity(metadata: &Metadata) -> (u64, u64) {
 }
 
 #[cfg(unix)]
-fn open_source(root: &Path, path: &Path) -> io::Result<File> {
+pub(crate) fn open_source(root: &Path, path: &Path) -> io::Result<File> {
     use rustix::fs::{open, openat, Mode, OFlags};
     let relative = path.strip_prefix(root).map_err(io::Error::other)?;
     let mut components = relative.components().peekable();
@@ -1738,7 +1750,7 @@ fn open_source(root: &Path, path: &Path) -> io::Result<File> {
 }
 
 #[cfg(windows)]
-fn open_source(root: &Path, path: &Path) -> io::Result<File> {
+pub(crate) fn open_source(root: &Path, path: &Path) -> io::Result<File> {
     use std::os::windows::fs::OpenOptionsExt;
     for directory in path.ancestors().skip(1).take_while(|item| *item != root) {
         if redirected(&fs::symlink_metadata(directory)?) {
@@ -5517,6 +5529,7 @@ impl Collector {
                                   "checkpoint":self.checkpoints.report}
                 }
             });
+            if self.checkpoints.tool_usage.is_some() { snapshot["tool_usage_enabled"] = json!(true); }
             snapshot["codex"]["threads"] = Value::Array(rows);
             snapshot["logs"] = logs_overview.clone();
             if let Some(read_state) = snapshot["codex"]["read_state"].as_object_mut() {
@@ -7589,7 +7602,7 @@ mod log_tests {
         let record = |call: &str| json!({"timestamp":"2026-11-17T00:00:00Z","type":"response_item",
             "payload":{"type":"function_call","name":"exec_command","call_id":call,"arguments":"{}"}}).to_string() + "\n";
         fs::write(&path, json!({"type":"session_meta","payload":{"id":id}}).to_string() + "\n" + &record("a")).unwrap();
-        let (monitor, mut receiver) = Monitor::start(home.path(), true, None, 20).unwrap();
+        let (monitor, mut receiver) = Monitor::start(home.path(), true, None, 20, false).unwrap();
         async fn next_count(receiver: &mut watch::Receiver<Snapshots>, id: &str, expected: u64) -> (u64, Bytes, Arc<details::Index>) {
             tokio::time::timeout(std::time::Duration::from_secs(10), async {
                 loop {
