@@ -163,6 +163,7 @@ class CodexCollector:
         self.session_paths, self.related_lifecycle = {}, {}
         self.related_budget = 0
         self.detail_targets, self.detail_indexes = {}, {}
+        self.usage_projection = False
         self.history_sink, self.retired_calls = None, []
         # Per-thread call records reused by snapshot_many until a thread state revision changes.
         self.derived_calls = {}
@@ -234,6 +235,9 @@ class CodexCollector:
             return
         when = timestamp(record.get("timestamp"))
         kind = record.get("type")
+        if self.usage_projection and when:
+            from .tool_usage import project
+            state.setdefault("usage_rows", []).extend(project(record, state["thread_id"], self.root.parent))
         if when and (not state["updated_at"] or when > state["updated_at"]):
             state["updated_at"] = when
         if self.features["errors"] and kind == "event_msg":
@@ -359,19 +363,20 @@ class CodexCollector:
         states = [(path, self.files[path]) for path in dict.fromkeys(paths) if path in self.files]
         if not states:
             return True
-        changed = [{'thread_id':state['thread_id'], 'errors':state.get('pending_errors',[]), 'calls':{identity:state['calls'][identity] for identity in state.get('dirty_calls',()) if identity in state['calls']}} for _, state in states]
+        changed = [{'thread_id':state['thread_id'], 'errors':state.get('pending_errors',[]), 'usage_rows':state.get('usage_rows',[]), 'calls':{identity:state['calls'][identity] for identity in state.get('dirty_calls',()) if identity in state['calls']}} for _, state in states]
         if not self.history_sink(changed):
             self.health = 'partly_unavailable'
             return False
         self.session_checkpoint.save_many(states)
         for _, state in states:
             state['pending_errors'] = []
+            state.pop('usage_rows', None)
         return True
 
     def refresh(self, pause=None):
         if not self.flush_retired():
             return
-        if self.history_sink is not None and not self.persist([path for path, state in self.files.items() if state.get('dirty_calls') or state.get('retired_ids') or state.get('pending_errors')]):
+        if self.history_sink is not None and not self.persist([path for path, state in self.files.items() if state.get('dirty_calls') or state.get('retired_ids') or state.get('pending_errors') or state.get('usage_rows')]):
             return
         self.scan()
         budget = self.READ_LIMIT

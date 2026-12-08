@@ -88,6 +88,13 @@
   <section id="view-tools" role="tabpanel" aria-labelledby="tab-tools" hidden>
     <div class="section-head"><div><h2>工具使用情況</h2><p id="tools-description" class="view-description">查看工具呼叫與耗時</p><p id="tools-scope" hidden></p></div></div>
     <div id="tool-cards" class="cards"></div>
+    <details id="usage-week" class="panel" hidden>
+      <summary>最近七日工具證據</summary>
+      <button id="usage-reload" type="button">重新整理</button>
+      <p id="usage-freshness" aria-live="polite"></p>
+      <div class="table-wrap"><table><thead><tr><th>類型</th><th>名稱</th><th>已確認呼叫</th><th>成功</th><th>失敗</th><th>結果未知</th><th>指令參照</th><th>技能檔案讀取</th><th>原生技能啟用</th></tr></thead><tbody id="usage-week-rows"></tbody></table></div>
+      <p id="usage-workflows"></p>
+    </details>
     <div class="panels"><section class="panel wb-initial-host"><h3>工具分類比較</h3><svg id="tool-breakdown-chart" class="chart" viewBox="0 0 740 240" role="img" aria-label="工具分類比較"></svg><p id="tool-breakdown-note" class="muted"></p></section><section class="panel wb-initial-host"><h3>工具耗時趨勢 (ms)</h3><svg id="tool-duration-chart" class="chart" viewBox="0 0 740 240" role="img" aria-label="工具耗時趨勢 (ms)"></svg><p id="tool-duration-note" class="muted"></p></section><section class="panel wb-initial-host"><h3>工具呼叫趨勢</h3><svg id="tool-time-chart" class="chart" viewBox="0 0 740 240" role="img" aria-label="工具呼叫趨勢"></svg><p id="tool-time-note" class="muted"></p></section><section class="panel wb-initial-host"><h3>工具耗時分布 (ms)</h3><div id="tool-duration-distribution" class="bar-chart"></div></section><section class="panel wb-initial-host"><h3>工具使用排行</h3><div id="top-tools" class="bar-chart"></div></section></div>
     <section class="panel wb-initial-host"><h3>exec 內辨識到的工具</h3><div id="nested-tools" class="tools"></div></section>
     <section class="panel wb-initial-host"><h3>工具統計明細</h3><div class="table-wrap"><table><thead><tr><th>工具</th><th>紀錄方式</th><th>呼叫次數</th><th>對話數</th><th>工具已回傳</th><th>耗時樣本</th><th>平均耗時 (ms)</th><th>P99 (ms)</th><th>最近活動</th><th>最後回應</th></tr></thead><tbody id="tool-stat-rows"></tbody></table></div><p id="tool-stat-empty" class="empty"></p></section>

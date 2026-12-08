@@ -115,3 +115,24 @@ Codex Core / App 診斷的錯誤內容由已觀察的紀錄 ID 或已確認檔�
 ## LAM 使用量 metadata
 
 `monitor.process_usage` 取自目前 LAM 程序, 記憶體為目前 RSS 與峰值, CPU 一個核心滿載為 100%, 保存大小只對已確認的 LAM 資料庫與記錄檔取 metadata, 不遞迴掃描來源目錄, 不含 Codex、瀏覽器或其他程序的用量
+
+## 七日工具使用證據
+
+`local-activity-monitor --tool-usage-summary` 讀取已保存的七日摘要, `--import-tool-usage` 依相同區間回補本機 session, 每一列來源紀錄的讀取上限為 1 MiB, 回補結果包含有區間內紀錄的檔案數, 略過筆數與區間, 可重複使用 `--owned-provider MARKETPLACE` 指定自有 Plugin 的來源
+
+啟動 LAM 時加上 `--tool-usage`, 可從工具頁展開"最近七日工具證據"或讀取 `GET /api/tool-usage`, 同時選用 `--codex` 會在既有 session 收集流程中投影新增紀錄, 既有 checkpoint 之前的資料可用回補指令讀取
+
+| 證據 | 來源與計數條件 |
+| --- | --- |
+| 已確認呼叫 | 本機 PostToolUse 或 session 中有結果的 McpToolCall 與 CommandExecution 完成事件, 同一 session 和呼叫 ID 雜湊後去重, 退出碼與 MCP 錯誤旗標供判讀結果 |
+| 指令參照 | code mode 中可辨識的工具呼叫位置, 檢查指令或技能文件讀取指令, 分支中的參照也可能被辨識 |
+| 技能檔案讀取 | 成功完成的單純讀取指令, 並有原生解析器辨識的 SKILL.md 路徑, 快取路徑提供 Plugin 與版本時一併投影 |
+| 原生技能啟用 | Codex 原生 codex.skill_invocation 事件, 由本機 OTLP/HTTP JSON 來源提供, 依來源時間與識別資料去重 |
+
+獨立 hook 可將六個欄位經標準輸入交給 LAM 執行檔的 `--record-tool-event`, 儀表板關閉時也可保存, 欄位為毫秒時間, 工具或技能 ID, Plugin ID, 版本, 去重 ID, 結果, 結果分為成功, 失敗與未知, 每種證據分區保存在既有歷史 SQLite, 使用相同保留天數
+
+原生技能接收位置為 `POST /api/tool-usage/skill-log`, 隨 `--tool-usage` 開放於 LAM 的 loopback 服務, 接受 1 MiB 以內的 OTLP JSON, 只投影 Codex 原生記錄範圍中的技能啟用屬性, 用戶端匯出設定由裝置擁有者另行啟用
+
+摘要列出各來源最後觀察時間, 七日以前標示為過期, 缺少觀察或歸屬時顯示未知, 已保存呼叫總數可與 SQLite 核對, 工作流程計數取自本機排程資料庫中有專案, 明確工作流程範本與對應執行對話的任務, 同一執行對話可核對到的工具依呼叫 ID 加總
+
+排程的 `plugin_template_id` 提供任務分類, 單有排程頻率時, 工具適用的任務數維持未知

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 authors = [{name = "gaze9999"}]
 name = "local-activity-monitor"
-version = "0.22.5"
+version = "0.24.0"
 description = "Loopback-only local Codex and MCP activity dashboard"
 readme = "README.md"
 license = {file = "LICENSE"}

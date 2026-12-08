@@ -27,7 +27,8 @@ MIGRATIONS = {1: (
     4: (*("ALTER TABLE history_items ADD COLUMN "+name for name in COLUMNS),
         "UPDATE history_items SET "+", ".join(name+"=CASE WHEN json_valid(payload) THEN "+expression.format("payload")+" END" for name, expression in COLUMNS.items()),
         "CREATE INDEX history_aggregate ON history_items(namespace, section, event_time, server, operation, statement, nested)",)}
-SECTIONS = {"activity": {"sql": list, "web": list, "mcp": list},
+SECTIONS = {"tool_usage": {"confirmed": list, "reference": list, "skill_read": list, "activation": list, "skill_reference": list, "run_member": list},
+            "activity": {"sql": list, "web": list, "mcp": list},
             "errors": {"events": list}, "threads": {"entries": dict, "skills": list}}
 
 
@@ -57,18 +58,28 @@ class HistoryStore:
             if unsafe(path):
                 raise OSError("Unsafe history storage")
 
-    def connect(self, write=False):
+    def connect(self, write=False, timeout=.2):
+        deadline = time.monotonic() + timeout
+        while True:
+            try:
+                return self._connect(write, max(0, deadline-time.monotonic()))
+            except sqlite3.OperationalError as error:
+                # A concurrent first transition into WAL can return BUSY without invoking the busy handler.
+                if str(error) not in ("database is locked", "database table is locked") or time.monotonic() >= deadline:
+                    raise
+                time.sleep(.01)
+
+    def _connect(self, write, timeout):
         self.check_paths()
         if write:
             self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
             self.check_paths()
-        db = sqlite3.connect(self.path.resolve().as_uri() + ("?mode=rwc" if write else "?mode=ro"), uri=True, timeout=.2)
+        db = sqlite3.connect(self.path.resolve().as_uri() + ("?mode=rwc" if write else "?mode=ro"), uri=True, timeout=timeout)
         try:
-            application = db.execute("PRAGMA application_id").fetchone()[0]
-            version = db.execute("PRAGMA user_version").fetchone()[0]
+            application, version = db.execute(
+                "SELECT application_id, user_version FROM pragma_application_id, pragma_user_version"
+            ).fetchone()
             if write and application == 0 and version == 0:
-                if db.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone():
-                    raise sqlite3.DatabaseError("Unrecognized history database")
                 self.migrate(db, 0)
                 application, version = APPLICATION_ID, SCHEMA_VERSION
                 if os.name != "nt":
@@ -84,7 +95,8 @@ class HistoryStore:
             if application != APPLICATION_ID or version != SCHEMA_VERSION:
                 raise sqlite3.DatabaseError("Unsupported history database version")
             if write:
-                db.execute("PRAGMA journal_mode=WAL")
+                if db.execute("PRAGMA journal_mode").fetchone()[0] != "wal":
+                    db.execute("PRAGMA journal_mode=WAL")
                 db.execute("PRAGMA synchronous=NORMAL")
             else:
                 db.execute("PRAGMA query_only=ON")
@@ -113,6 +125,15 @@ class HistoryStore:
                     raise sqlite3.DatabaseError("Invalid history migration backup")
         with db:
             db.execute("BEGIN IMMEDIATE")
+            # A hook recorder and LAM can both open a new database before either commits.
+            actual = db.execute("PRAGMA user_version").fetchone()[0]
+            owner = db.execute("PRAGMA application_id").fetchone()[0]
+            if actual == SCHEMA_VERSION and owner == APPLICATION_ID:
+                return
+            if actual != version or owner != (APPLICATION_ID if version else 0):
+                raise sqlite3.DatabaseError("Unexpected history database identity")
+            if version == 0 and db.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone():
+                raise sqlite3.DatabaseError("Unrecognized history database")
             for target in range(version + 1, SCHEMA_VERSION + 1):
                 for statement in MIGRATIONS[target]:
                     db.execute(statement)

@@ -28,6 +28,7 @@ from urllib.parse import parse_qs, urlsplit, urlencode
 import webbrowser
 
 from .collectors import CodexCollector, JevCollector, WINDOWS, monitor_config, name as tool_name, now
+from .tool_usage import ToolUsage, WEEK, categorized_runs, native_activations, replay
 from .activity_windows import cutoff, contains
 from .payload_detail import mask_payloads, payload_masking
 from .project_instructions import instructions, observed_file_metadata
@@ -123,8 +124,11 @@ def existing_instance(port, home):
 
 
 class Dashboard:
-    def __init__(self, home, codex=False, max_files=20, interval=10):
+    def __init__(self, home, codex=False, max_files=20, interval=10, tool_usage=False, owned_providers=()):
         self.home, self.max_files = home, max_files
+        self.tool_usage = ToolUsage(home) if tool_usage else None
+        self.owned_providers = tuple(owned_providers)
+        self.usage_runs, self.usage_runs_checked = {}, 0
         self.jev = JevCollector(home)
         self.codex = CodexCollector(home/"sessions", max_files) if codex else None
         self.account = CodexAccountSource(home)
@@ -155,6 +159,7 @@ class Dashboard:
         self.monitor.usage.paths = tuple(storage/name for name in names)
         if self.codex:
             self.codex.history_sink = self.retain_calls
+            self.codex.usage_projection = bool(self.tool_usage)
         self.stop = threading.Event()
         self.lock = threading.Lock()
         self.refresh_lock = threading.RLock()
@@ -210,10 +215,24 @@ class Dashboard:
                     calls = call.get('mcp', [])
                     event = calls[0] if call.get('isolated') and len(calls) == 1 else None
                     errors.append(call['error']|context|{'timestamp':end or stamp, 'category':'mcp' if event and event['server']!='web' else 'tool', 'server':event['server'] if event else None, 'source':'tool_result', 'severity':'error', 'tool':event['tool'] if event else call['tool']})
+        usage_ok = True
+        if self.tool_usage:
+            end = int(time.time()*1000)
+            if end - self.usage_runs_checked >= 60000:
+                self.usage_runs = categorized_runs(self.home, end-WEEK, end) or {}
+                self.usage_runs_checked = end
+            for state in states:
+                rows = state.get("usage_rows", [])
+                if rows:
+                    try:
+                        self.tool_usage.write(rows, "session", run=state["thread_id"] if state["thread_id"] in self.usage_runs else None)
+                    except (OSError, sqlite3.Error):
+                        usage_ok = False
+                        break
         self.activity_history.update(sql,web,mcp)
         self.error_history.update(errors)
         self.codex.thread_state.update(states)
-        return self.activity_history.health=='ok' and self.error_history.health=='ok' and self.codex.thread_state.write_health=='ok'
+        return usage_ok and self.activity_history.health=='ok' and self.error_history.health=='ok' and self.codex.thread_state.write_health=='ok'
 
     def refresh(self, stagger=False):
         try:
@@ -515,6 +534,8 @@ class Dashboard:
             for window, snapshot in cache.items():
                 api_enabled = self.observations["codex"] and self.observations["model_api"]
                 snapshot["model_api"] = api_summary([event for event in self.diagnostics.api_events if contains(event, cutoff(window))] if api_enabled else []) | {"enabled": api_enabled, "sources": self.diagnostics.log_sources(api_enabled)}
+                if self.tool_usage:
+                    snapshot["tool_usage_enabled"] = True
                 snapshot["frontend_revision"] = revision.rsplit("-", 1)[-1]
                 snapshot["backend_revision"] = self.code_revision
                 statuses = dict(mcp["recording_status"])
@@ -620,6 +641,7 @@ class Dashboard:
             if observations.get("codex") and not self.codex:
                 self.codex = CodexCollector(self.home/"sessions", self.max_files)
                 self.codex.history_sink = self.retain_calls
+                self.codex.usage_projection = bool(self.tool_usage)
             if "activity_retention_days" in value:
                 self.activity_history.retention_days = value["activity_retention_days"]
                 self.activity_history.update([], [], [])
@@ -1328,6 +1350,16 @@ def handler(dashboard, port):
                     return
                 result = dashboard.mcp_documents(query["server"][0], query.get("document", [None])[0])
                 self.reply(200 if result is not None else 409, json.dumps(result, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+            elif url.path == "/api/tool-usage":
+                if url.query or not dashboard.tool_usage:
+                    self.reply(404, b"Tool usage unavailable")
+                    return
+                try:
+                    summary = dashboard.tool_usage.summary(providers=dashboard.owned_providers)
+                except (OSError, sqlite3.Error, ValueError):
+                    self.reply(503, b"Tool usage unavailable")
+                    return
+                self.reply(200, json.dumps(summary).encode(), "application/json")
             elif url.path == "/api/history":
                 query = parse_qs(url.query, keep_blank_values=True)
                 try:
@@ -1421,7 +1453,8 @@ def handler(dashboard, port):
         def do_POST(self):
             if not self.local_request():
                 return
-            if self.path not in ("/api/jev/recording", "/api/settings", "/api/refresh", "/api/mcp/file", "/api/diagnostics"):
+            skill_log = self.path == "/api/tool-usage/skill-log" and bool(dashboard.tool_usage)
+            if not skill_log and self.path not in ("/api/jev/recording", "/api/settings", "/api/refresh", "/api/mcp/file", "/api/diagnostics"):
                 self.reply(405, b"Unsupported operation")
                 return
             if self.headers.get("Content-Type", "").split(";", 1)[0].strip() != "application/json" or self.headers.get("Transfer-Encoding"):
@@ -1429,16 +1462,24 @@ def handler(dashboard, port):
                 return
             try:
                 length = int(self.headers.get("Content-Length", "0"))
-                if not 0 < length <= (262144 if self.path in ("/api/settings", "/api/mcp/file") else 2048 if self.path == "/api/diagnostics" else 512):
+                if not 0 < length <= (1048576 if skill_log else 262144 if self.path in ("/api/settings", "/api/mcp/file") else 2048 if self.path == "/api/diagnostics" else 512):
                     raise ValueError()
                 value = json.loads(self.rfile.read(length))
+                if skill_log:
+                    try:
+                        dashboard.tool_usage.write(native_activations(value), "native_skill")
+                    except (OSError, sqlite3.Error):
+                        self.reply(503, b"Tool usage unavailable")
+                        return
+                    self.reply(200, b"{}", "application/json")
+                    return
                 if self.path == "/api/jev/recording" and (not isinstance(value, dict) or set(value) != {"enabled"} or type(value["enabled"]) is not bool):
                     raise ValueError()
                 if self.path == "/api/refresh" and value != {}:
                     raise ValueError()
                 if self.path == "/api/mcp/file" and (not isinstance(value, dict) or set(value)!={"server", "document", "sha256", "text"} or not isinstance(value["server"], str) or not SOURCE.fullmatch(value["server"]) or not isinstance(value["document"], str) or not re.fullmatch(r"[a-f0-9]{32}", value["document"]) or not isinstance(value["sha256"], str) or not re.fullmatch(r"[a-f0-9]{64}", value["sha256"]) or not isinstance(value["text"], str)):
                     raise ValueError()
-            except (ValueError, TypeError):
+            except (ValueError, TypeError, RecursionError):
                 self.reply(400, b"Invalid recording setting")
                 return
             if self.path == "/api/diagnostics":
@@ -1480,6 +1521,12 @@ def serve(argv=None, watch_stdin=False):
     parser.add_argument("--codex-home", type=Path, default=Path(os.environ.get("CODEX_HOME") or Path.home()/".codex"))
     parser.add_argument("--port", type=int, default=8787)
     parser.add_argument("--codex", action="store_true", help="Opt in to read recent Codex session metadata")
+    parser.add_argument("--tool-usage", action="store_true", help="Show retained tool evidence and project newly observed Codex events")
+    parser.add_argument("--owned-provider", action="append", default=[], help="Marketplace ID to include in the owned inventory")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--record-tool-event", action="store_true", help=argparse.SUPPRESS)
+    modes.add_argument("--import-tool-usage", action="store_true", help="Project the last seven days from local Codex sessions")
+    modes.add_argument("--tool-usage-summary", action="store_true", help="Print the retained seven-day evidence summary")
     parser.add_argument("--max-files", type=int, default=20)
     parser.add_argument("--open", action="store_true")
     group = parser.add_mutually_exclusive_group()
@@ -1491,6 +1538,22 @@ def serve(argv=None, watch_stdin=False):
     if not 0 <= args.port <= 65535 or not 1 <= args.max_files <= 5000:
         parser.error("Invalid port or max-files")
     home = args.codex_home.expanduser().resolve()
+    if args.record_tool_event or args.import_tool_usage or args.tool_usage_summary:
+        usage = ToolUsage(home)
+        try:
+            if args.record_tool_event:
+                raw = sys.stdin.buffer.read(2049)
+                if len(raw) > 2048:
+                    raise ValueError("Invalid projection")
+                usage.write([("confirmed", json.loads(raw))], "hook")
+            else:
+                if args.import_tool_usage:
+                    print(json.dumps(replay(usage)), file=sys.stderr)
+                print(json.dumps(usage.summary(providers=args.owned_provider)))
+            return 0
+        except (ValueError, TypeError, OSError, sqlite3.Error):
+            print("Local tool usage unavailable", file=sys.stderr)
+            return 1
     if args.enable_jev or args.disable_jev:
         print(json.dumps({"jev_recording": configure(home, args.enable_jev, args.database), "reload_existing_jev_processes": True}))
     if args.configure_only:
@@ -1512,7 +1575,7 @@ def serve(argv=None, watch_stdin=False):
     except OSError:
         print("Port is already in use. Keep the existing monitor open or choose another --port.", file=sys.stderr)
         return 1
-    dashboard = Dashboard(home, args.codex, args.max_files)
+    dashboard = Dashboard(home, args.codex, args.max_files, tool_usage=args.tool_usage, owned_providers=args.owned_provider)
     dashboard.preload()
     server.RequestHandlerClass = handler(dashboard, server.server_port)
     dashboard.thread.start()

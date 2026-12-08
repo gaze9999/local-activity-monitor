@@ -80,3 +80,29 @@ def read_schedules(home: Path, source_info=None, metadata=None):
     if source_info is not None:
         source_info[str(path)+"#automations"] = report
     return result
+
+
+def categorized_runs(home, start, end):
+    """Match runs to an explicit project workflow template assigned by the native scheduler."""
+    path = home / "sqlite/codex-dev.db"
+    if path.resolve() != path.absolute() or not path.is_file():
+        return None
+    runs = {}
+    try:
+        with closing(sqlite3.connect(path.as_uri()+"?mode=ro", uri=True, timeout=.2)) as db:
+            rows = db.execute("SELECT r.thread_id,a.project_id,a.plugin_template_id FROM automation_runs r "
+                              "JOIN automations a ON a.id=r.automation_id WHERE "
+                              "(r.created_at BETWEEN ? AND ? OR r.created_at BETWEEN ? AND ?) "
+                              "AND a.project_id IS NOT NULL AND a.plugin_template_id IS NOT NULL LIMIT 10001",
+                              (start, end, (start+999)//1000, end//1000))
+            for index, (thread, project, template) in enumerate(rows):
+                if index == 10000:
+                    return None
+                if (isinstance(thread, str) and re.fullmatch(r"[0-9A-Fa-f-]{36}", thread)
+                        and all(isinstance(value, str) and re.fullmatch(r"[a-zA-Z0-9_.-]{1,100}", value)
+                                for value in (project, template))):
+                    key = (project, template)
+                    runs[thread] = key if thread not in runs else None
+        return {thread:key for thread, key in runs.items() if key is not None}
+    except (OSError, sqlite3.Error):
+        return None

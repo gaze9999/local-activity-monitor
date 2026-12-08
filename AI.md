@@ -8,6 +8,7 @@ Local Activity Monitor owns local source projections, collection, HTTP endpoints
 
 | Task | Documentation | Implementation / focused check |
 | --- | --- | --- |
+| Seven-day tool evidence and routing | `docs/data-inventory.md` | `tool_usage.py`, `server.py`, `test_tool_usage.py`; start with `--tool-usage-summary` or the Tools panel |
 | Data provenance, missing values or health | `docs/data-inventory.md`, `docs/architecture.md` | Matching collector / projection in `src/local_activity_monitor/`, source fixture tests, null / zero / false distinctions |
 | Tabs, details, live updates or file-page delay | `docs/usage.md`, `docs/performance-report.md` | `frontend/app.js`, `frontend/style.css`, `files-navigation-flow.cjs`, `partial-refresh-flow.cjs`, `table-stream-interaction-flow.cjs` |
 | Summary sources, custom cards or groups | `docs/card-library.md`, `docs/settings-format.md` | Summary / card layout helpers in `frontend/app.js`, `settings-cards-flow.cjs`, `settings-sources-flow.cjs`, stable IDs and keyboard / pointer cancel |
